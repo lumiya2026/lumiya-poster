@@ -29,13 +29,14 @@ private 로 두고 싶을 수도 있지만, 어차피 이 이미지들은 **몇 
 2. "Instagram Graph API" 제품을 추가한다.
 3. 본인 인스타그램 계정을 그 앱의 **테스터**로 등록한다 — 본인 계정에만 쓸
    거면 이 단계로 충분하고, Meta 의 앱 심사(App Review)는 **필요 없다**.
-4. Graph API Explorer(https://developers.facebook.com/tools/explorer/) 에서
-   이 앱을 선택하고, `instagram_business_content_publish` 권한으로 사용자
-   액세스 토큰을 하나 받는다. 이걸 장기 토큰(60일)으로 바꾼다(Explorer 의
-   "토큰 디버거"나 `fb_exchange_token` 요청으로).
-5. 같은 Explorer 로 `GET /me/accounts` → 연결된 페이지 id 확인 →
-   `GET /{페이지id}?fields=instagram_business_account` 로 **IG_USER_ID**(인스타그램
-   비즈니스 계정 id, 숫자)를 얻는다.
+4. [Graph API Explorer](https://developers.facebook.com/tools/explorer/)에서 기존 Meta 앱을
+   선택하고 Facebook으로 다시 로그인한다. `pages_show_list`, `pages_read_engagement`,
+   `instagram_basic`, `instagram_content_publish` 권한으로 사용자 토큰을 발급한다.
+   [Access Token Debugger](https://developers.facebook.com/tools/debug/accesstoken/)의
+   액세스 토큰 연장 기능이나 [Meta의 토큰 교환 절차](https://developers.facebook.com/documentation/facebook-login/guides/access-tokens/get-long-lived)를 사용해 장기 사용자 토큰으로 교환한다.
+5. Explorer에 장기 사용자 토큰을 넣고 `GET /me/accounts?fields=id,name,access_token,instagram_business_account`
+   를 실행한다. 대상 인스타그램 계정에 연결된 페이지의 `access_token`이 장기 페이지 토큰이고,
+   `instagram_business_account.id`가 **IG_USER_ID**다. 교체 시에는 기존 대상 계정인지 확인한다.
 
 ### 3. 이 저장소를 GitHub 에 올리기
 
@@ -54,14 +55,19 @@ git push -u origin main
 | 이름 | 값 | 필수 |
 |---|---|---|
 | `IG_USER_ID` | 위에서 얻은 인스타그램 비즈니스 계정 id | 필수 |
-| `IG_ACCESS_TOKEN` | 장기 액세스 토큰 | 필수 |
-| `META_APP_ID` | Meta 개발자 앱의 App ID | 토큰 자동 갱신 쓸 거면 필요 |
-| `META_APP_SECRET` | Meta 개발자 앱의 App Secret | 위와 같음 |
-| `GH_PAT` | repo 시크릿을 고칠 수 있는 개인 액세스 토큰 | 토큰 자동 갱신 쓸 거면 필요, 없어도 게시 자체는 된다 |
+| `IG_ACCESS_TOKEN` | 같은 Meta 앱에서 발급한 장기 페이지 액세스 토큰 | 필수 |
+| `META_APP_ID` | 토큰을 발급한 Meta 앱의 App ID | 토큰 점검용 |
+| `META_APP_SECRET` | 토큰을 발급한 Meta 앱의 App Secret | 토큰 점검용 |
 
-`GH_PAT`이 없어도 하루 3번 게시는 정상 작동한다 — 다만 60일마다 `IG_ACCESS_TOKEN`을
-**수동으로** 다시 받아 넣어야 한다(`refresh-token.yml`이 실패 로그에 새 토큰 값을
-남기니 그걸 복사해도 되고, 2번 단계를 다시 밟아도 된다).
+### 토큰 만료 시 복구
+
+카드뉴스와 릴스가 같은 `IG_ACCESS_TOKEN`을 사용한다. Meta가 `190/463`을 반환하면
+2단계에 따라 새로 로그인하고 장기 페이지 토큰을 발급한다. 값을 [GitHub Actions 시크릿](https://github.com/lumiya2026/lumiya-poster/settings/secrets/actions)에 직접 입력한다.
+두 게시 워크플로는 다음 예약 실행에서 새 토큰을 읽는다. 수동 실행은 큐의 다음 항목을 즉시 게시한다.
+
+[Meta 게시 토큰 점검](https://github.com/lumiya2026/lumiya-poster/actions/workflows/check-token.yml)은
+매일 유효성을 확인한다. Meta가 보고하는 토큰 또는 데이터 접근 권한의 만료일이 14일 이내면 작업을 실패 처리한다.
+장기 페이지 토큰에는 고정 만료일이 없을 수 있으며, 권한 회수 등으로 무효화되면 다시 발급한다.
 
 ## 어떻게 돌아가는가
 
@@ -93,7 +99,7 @@ git push -u origin main
 1번(**07:00 JST**, 카드뉴스 첫 슬롯 07:30 보다 30분 먼저 — 릴스가 그날 맨 먼저
 나가고 카드뉴스가 뒤따른다)으로 주기·순서가 다르기 때문이다. 큐 폴더 하나에
 `*.mp4` 하나 + `caption.txt`가 들어간다. 시크릿·토큰은 카드뉴스와 **동일**
-(별도 설정 불필요) — `instagram_business_content_publish` 권한이 미디어
+(별도 설정 불필요) — `instagram_content_publish` 권한이 미디어
 타입을 가리지 않는다.
 
 ## 로컬에서 테스트

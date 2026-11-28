@@ -7,7 +7,7 @@
   "scripts": {
     "post": "tsx post.ts",
     "post-reel": "tsx post-reel.ts",
-    "refresh-token": "tsx refresh-token.ts",
+    "check-token": "tsx check-token.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

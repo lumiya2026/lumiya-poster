@@ -31,6 +31,16 @@ import { readFileSync } from 'node:fs';
 const API_VERSION = 'v21.0';
 const BASE = `https://graph.facebook.com/${API_VERSION}`;
 
+function graphError(context: string, error: unknown): Error {
+  if ((error as { code?: number } | null)?.code === 190) {
+    const subcode = (error as { error_subcode?: number }).error_subcode;
+    return Object.assign(new Error(
+      `${context}: Meta 인증 실패 (190${subcode ? `/${subcode}` : ''}). README에 따라 GitHub Actions의 IG_ACCESS_TOKEN을 교체하세요.`,
+    ), { noRetry: true });
+  }
+  return new Error(`${context}: ${JSON.stringify(error)}`);
+}
+
 async function call(path: string, params: Record<string, string>): Promise<any> {
   const url = `${BASE}${path}`;
   const res = await fetch(url, {
@@ -40,7 +50,7 @@ async function call(path: string, params: Record<string, string>): Promise<any> 
   });
   const json: any = await res.json();
   if (!res.ok || json.error) {
-    throw new Error(`Graph API 오류 (${path}): ${JSON.stringify(json.error ?? json)}`);
+    throw graphError(`Graph API 오류 (${path})`, json.error ?? json);
   }
   return json;
 }
@@ -51,7 +61,7 @@ async function getStatus(containerId: string, accessToken: string): Promise<{ co
   const res = await fetch(url);
   const json: any = await res.json();
   if (!res.ok || json.error) {
-    throw new Error(`상태 조회 오류: ${JSON.stringify(json.error ?? json)}`);
+    throw graphError('상태 조회 오류', json.error ?? json);
   }
   return { code: json.status_code, detail: json.status };
 }
@@ -177,7 +187,7 @@ async function publishReelOnce({
   });
   const uploaded: any = await res.json().catch(() => ({}));
   if (!res.ok || !uploaded.success) {
-    throw new Error(`영상 업로드 오류 (${res.status}): ${JSON.stringify(uploaded.debug_info ?? uploaded)}`);
+    throw graphError(`영상 업로드 오류 (${res.status})`, uploaded.error ?? uploaded.debug_info ?? uploaded);
   }
 
   // 영상 트랜스코딩은 이미지 처리보다 훨씬 오래 걸린다 — Meta 권장(1분 간격,
