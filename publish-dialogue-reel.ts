@@ -2,11 +2,9 @@ import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { publishReel } from './graph-api.js';
 
-const igUserId = required('IG_USER_ID');
 const accessToken = required('IG_ACCESS_TOKEN');
 const episode = required('DIALOGUE_EPISODE');
 if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(episode)) throw new Error('에피소드 폴더 이름을 확인하세요.');
-if (!/^\d+$/.test(igUserId)) throw new Error('인스타그램 계정 ID를 확인하세요.');
 
 const directory = join('dialogue-reels', episode);
 const videoPath = join(directory, 'reel.mp4');
@@ -18,7 +16,7 @@ if (!caption || statSync(videoPath).size === 0 || statSync(coverPath).size === 0
 }
 
 function required(key: string): string {
-  const value = process.env[key];
+  const value = process.env[key]?.trim();
   if (!value) throw new Error(`${key} 값이 없습니다.`);
   return value;
 }
@@ -52,11 +50,28 @@ function record(media: Media, alreadyPublished: boolean): void {
   if (summary && media.permalink) appendFileSync(summary, `[Instagram 릴스](${media.permalink})\n`);
 }
 
-const account = await graph<{ username: string }>(igUserId, { fields: 'username' });
-if (account.username.toLowerCase() !== 'kantsuna.lumiya') {
-  throw new Error('게시 대상 계정이 @kantsuna.lumiya가 아닙니다.');
+interface Account {
+  id: string;
+  username: string;
 }
 
+async function resolveAccount(): Promise<string> {
+  const configured = process.env.IG_USER_ID?.trim() ?? '';
+  const account = /^\d+$/.test(configured)
+    ? await graph<Account>(configured, { fields: 'id,username' })
+    : (await graph<{ instagram_business_account?: Account }>('me', {
+      fields: 'instagram_business_account{id,username}',
+    })).instagram_business_account;
+  if (!account || account.username?.toLowerCase() !== 'kantsuna.lumiya' || !/^\d+$/.test(account.id)) {
+    throw new Error('게시 대상 계정이 @kantsuna.lumiya가 아닙니다.');
+  }
+  if (account.id !== configured) {
+    console.log('IG_USER_ID 형식이 달라 토큰에 연결된 @kantsuna.lumiya 계정 ID를 확인해 사용합니다.');
+  }
+  return account.id;
+}
+
+const igUserId = await resolveAccount();
 // 다시 실행해야 할 때도 같은 대본의 릴스가 이미 공개됐으면 그 주소를 돌려준다.
 const recent = await graph<{ data: Media[] }>(`${igUserId}/media`, {
   fields: 'id,caption,permalink,media_product_type',
