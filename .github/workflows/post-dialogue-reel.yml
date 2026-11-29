@@ -1,0 +1,41 @@
+name: 会話リールを1本投稿
+
+on:
+  workflow_dispatch:
+    inputs:
+      episode:
+        description: dialogue-reels 内のエピソードのフォルダー名
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dialogue-reel-${{ inputs.episode }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: 지정한 회화 릴스 한 편 게시
+        env:
+          DIALOGUE_EPISODE: ${{ inputs.episode }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: npx --no-install tsx publish-dialogue-reel.ts
+      - name: 게시 결과 저장
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dialogue-publication
+          path: dialogue-publication.json
+          if-no-files-found: ignore
+          retention-days: 7
