@@ -36,10 +36,19 @@ function nextQueueItem(): string | null {
   return dirs[0] ?? null;
 }
 
-/** 게시 회차(JST) — 워크플로는 20분마다 돌고, 이 시각이 지난 회차를 slot-gate 가 하나씩 채운다 */
-const SLOTS = ['10:30', '13:30'];
+/** 게시 회차(JST) — 워크플로는 20분마다 돌고, 이 시각이 지난 회차를 slot-gate 가 하나씩 채운다.
+ *  2026-12-08 운영자: 11-30 에 멈춘 옛 형식(퀴즈·hook) 릴스를 **새로 만들지 않고** 남은 큐로만 다시 올려 반응을 본다 —
+ *  6시간 간격. 01:00 은 tick(Cloudflare)·schedule 이 JST 07:00~22:59 만 돌아 빼고 07:00 · 13:00 · 19:00 하루 세 편. */
+const SLOTS = ['07:00', '13:00', '19:00'];
+/** 재개 첫날(JST). 그 전 예약 실행은 아무것도 하지 않는다(수동 실행은 관문을 건너뛰므로 그대로 올린다) */
+const RESUME_JST = '2026-12-09';
 
 async function main() {
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  if (today < RESUME_JST && process.env.GITHUB_EVENT_NAME !== 'workflow_dispatch') {
+    console.log(`관문: 재개 전(${today} < ${RESUME_JST}) — 올리지 않는다`);
+    return;
+  }
   // 릴스는 놓친 회차를 따라잡는다 — 업로드 일시 오류로 10:30 이 밀리면 하루 한 편이 되던 것(slot-gate 의 catchUp 주석).
   // 두 편 사이는 최소 2시간 띄운다 — 붙여 올리면 앞 편의 도달을 뒤 편이 깎는다
   const gate = slotGate('reels', SLOTS, new Date(), { catchUp: true, minGapMin: 120 });
